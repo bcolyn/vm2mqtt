@@ -2,6 +2,7 @@ import logging
 import os
 from time import sleep
 
+from vm2mqtt.arcane import ArcaneManager
 from vm2mqtt.mqtt import MQTTBridge
 from vm2mqtt.portainer import PortainerManager
 from vm2mqtt.proxmox import ProxmoxManager
@@ -20,14 +21,24 @@ def init_proxmox() -> ProxmoxManager:
     return result
 
 
-def init_portainer():
-    def str_to_bool(s):
-        return s.lower() == "true"
+def str_to_bool(s):
+    return s.lower() == "true"
 
+
+def init_portainer():
     result = PortainerManager()
     result.connect(os.environ['PORTAINER_URL'],
                    os.environ['PORTAINER_TOKEN'],
                    verify_ssl=str_to_bool(os.environ['PORTAINER_VERIFY_SSL']))
+    return result
+
+
+def init_arcane() -> ArcaneManager:
+    result = ArcaneManager()
+    result.connect(os.environ['ARCANE_URL'],
+                   os.environ['ARCANE_TOKEN'],
+                   tag=os.environ.get('ARCANE_TAG') or "vm2mqtt",
+                   verify_ssl=str_to_bool(os.environ.get('ARCANE_VERIFY_SSL') or "true"))
     return result
 
 
@@ -49,6 +60,10 @@ if __name__ == '__main__':
     if "PORTAINER_URL" in os.environ:
         portainer = init_portainer()
         mqtt.hook_manager(portainer)
+
+    if "ARCANE_URL" in os.environ:
+        arcane = init_arcane()
+        mqtt.hook_manager(arcane)
 
     mqtt.start()
     try:

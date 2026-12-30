@@ -21,6 +21,8 @@ class VMStatus:
 class VMManager:
     name: str
     uid: str
+    # Whether to remove VMs from HomeAssistant once list_vms() no longer returns them
+    remove_missing: bool = False
 
     def list_vms(self) -> List[VMStatus]:
         raise NotImplementedError

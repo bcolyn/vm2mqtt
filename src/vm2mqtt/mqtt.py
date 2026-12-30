@@ -37,10 +37,7 @@ class MQTTBridge:
     def hook_manager(self, vm_manager: VMManager):
         if vm_manager not in self._managers:
             self._managers.add(vm_manager)
-            vms = vm_manager.list_vms()
-            for vm_status in vms:
-                vm = vm_status.vm
-                self.add_vm(vm, vm_status.status)
+            self._refresh_manager(vm_manager)
 
     def start(self):
         logging.info(f"Waiting for messages.")
@@ -48,19 +45,31 @@ class MQTTBridge:
 
     def refresh(self):
         for manager in self._managers:
+            self._refresh_manager(manager)
+
+    def _refresh_manager(self, manager: VMManager):
+        try:
             vms = manager.list_vms()
-            for vm_status in vms:
-                vm = vm_status.vm
-                new_status = vm_status.status
-                if vm in self._vm_status:
-                    if new_status != self._vm_status[vm]:
-                        logging.debug(f"New status {new_status} for vm {vm.unique_id()}")
-                        self.send_status(vm, new_status)
-                        self._vm_status[vm] = new_status
-                else:
-                    logging.debug(f"Adding vm {vm.unique_id()} with status {new_status}")
-                    self.add_vm(vm, new_status)
-            # TODO: check for removed VMs
+        except Exception as e:
+            logging.error(f"Could not list VMs of {manager}, will retry: {e!r}")
+            return
+        for vm_status in vms:
+            vm = vm_status.vm
+            new_status = vm_status.status
+            if vm in self._vm_status:
+                if new_status != self._vm_status[vm]:
+                    logging.debug(f"New status {new_status} for vm {vm.unique_id()}")
+                    self.send_status(vm, new_status)
+                    self._vm_status[vm] = new_status
+            else:
+                logging.debug(f"Adding vm {vm.unique_id()} with status {new_status}")
+                self.add_vm(vm, new_status)
+        if manager.remove_missing:
+            current = {vm_status.vm for vm_status in vms}
+            for vm in list(self._vm_status.keys()):
+                if vm.manager is manager and vm not in current:
+                    logging.info(f"Removing vm {vm.unique_id()}, it is no longer listed")
+                    self.remove_vm(vm)
 
     def stop(self):
         for vm in list(self._vm_status.keys()):
@@ -71,7 +80,7 @@ class MQTTBridge:
     def on_connect(self, client, userdata, flags, rc):
         logging.info("Connected with result " + str(rc))
         self._subscribe(f"{self.config.ha_discovery_topic_prefix}/status")
-        for subscription in self._subscriptions:
+        for subscription in list(self._subscriptions):
             logging.info(f"subscribing to {subscription}")
             self._client.subscribe(subscription)
 
@@ -189,6 +198,7 @@ class MQTTBridge:
         return hashlib.sha1(self._vm_mapping[vm].encode()).hexdigest()
 
     def remove_vm(self, vm):
+        self._unsubscribe(self.command_topic(vm))
         self.send_status(vm, None)
         self.remove_discovery(vm)
         del self._vm_mapping[vm]
@@ -208,3 +218,8 @@ class MQTTBridge:
         else:
             logging.info(f"Not yet connected, will subscribe upon connection to {topic}")
         self._subscriptions.append(topic)
+
+    def _unsubscribe(self, topic: str):
+        self._client.unsubscribe(topic)
+        if topic in self._subscriptions:
+            self._subscriptions.remove(topic)
