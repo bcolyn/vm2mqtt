@@ -1,0 +1,14 @@
+# Build and publish:  docker compose build && docker compose push
+# Run:                docker compose up -d
+services:
+  vm2mqtt:
+    image: bennycolyn/vm2mqtt:latest
+    build: .
+    # The bridge exits if it can't reconnect to MQTT, and relies on being restarted
+    restart: unless-stopped
+    # Settings, one NAME=value per line. See README.md for all of them:
+    #   MQTT_HOST, MQTT_USER, MQTT_PASS                     always required
+    #   PROXMOX_*, PORTAINER_*, ARCANE_*                    only for the ones you use
+    env_file:
+      - path: local.env
+        required: false  # not needed to build

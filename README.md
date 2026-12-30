@@ -17,6 +17,16 @@ without having those services eating resources 24/7.
 Binaries are available on Docker Hub:
 https://hub.docker.com/repository/docker/bennycolyn/vm2mqtt/general
 
+To build and publish the image yourself, use the included `compose.yaml`:
+
+```
+docker compose build
+docker compose push
+```
+
+To run it, put the environment variables below in a file named `local.env` next to `compose.yaml` and run
+`docker compose up -d`.
+
 ## Environment Variables
 
 ### MQTT
