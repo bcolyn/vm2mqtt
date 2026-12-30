@@ -22,6 +22,7 @@ class PortainerManager(VMManager):
     def __init__(self):
         super().__init__()
         self.name = "Portainer"
+        self._session = requests.Session()
 
     def connect(self, url, token, verify_ssl: bool = True):
         self._url = url
@@ -44,8 +45,10 @@ class PortainerManager(VMManager):
             'X-API-Key': self._token,
             'Content-Type': 'application/json'
         }
-        response = requests.request(method, url, headers=headers, verify=self._verify_ssl,
-                                    data=data, params=params)
+        # Polling reuses its connection. Commands get a new one: they aren't retried if the server just closed an idle one.
+        send = self._session.request if method == "GET" else requests.request
+        response = send(method, url, headers=headers, verify=self._verify_ssl,
+                        data=data, params=params)
         if response.status_code == 200:
             return response.json()
         else:

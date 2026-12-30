@@ -51,6 +51,7 @@ def init_mqtt() -> MQTTBridge:
 if __name__ == '__main__':
     logging.basicConfig()
     logging.getLogger().setLevel(logging.DEBUG)
+    logging.getLogger("urllib3").setLevel(logging.WARNING)  # logs every request at debug level
     mqtt = init_mqtt()
 
     if "PROXMOX_HOST" in os.environ:

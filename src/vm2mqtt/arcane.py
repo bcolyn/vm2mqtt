@@ -47,6 +47,7 @@ class ArcaneManager(VMManager):
     def __init__(self):
         super().__init__()
         self.name = "Arcane"
+        self._session = requests.Session()
         self._last_known: dict[str, List[VMStatus]] = {}
         # Requested state of projects with a start/stop still in progress
         self._pending: dict[Project, bool] = {}
@@ -60,10 +61,12 @@ class ArcaneManager(VMManager):
         self.uid = f"arcane-{mmh3.hash(self._url)}"
 
     def _request(self, method: str, rel_url: str, params=None, timeout=LIST_TIMEOUT, stream=False):
+        # Polling reuses its connection. Commands get a new one: they aren't retried if the server just closed an idle one.
+        send = self._session.request if method == "GET" else requests.request
         # Redirects are refused: following one would turn a POST into a GET, which does nothing but looks successful
-        response = requests.request(method, f"{self._url}/api{rel_url}", headers={"X-API-Key": self._token},
-                                    params=params, verify=self._verify_ssl, timeout=timeout, stream=stream,
-                                    allow_redirects=False)
+        response = send(method, f"{self._url}/api{rel_url}", headers={"X-API-Key": self._token},
+                        params=params, verify=self._verify_ssl, timeout=timeout, stream=stream,
+                        allow_redirects=False)
         if response.status_code != 200:
             with response:
                 raise ArcaneError(f"{method} {rel_url}: {response.status_code} - {response.text[:500]}")

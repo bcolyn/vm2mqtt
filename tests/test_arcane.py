@@ -17,6 +17,11 @@ from vm2mqtt.mqtt import MQTTBridge  # noqa: E402
 class FakeArcane(ThreadingHTTPServer):
     """ Mimics the routes and responses of Arcane v3.5.1 """
     daemon_threads = True
+    connections = 0
+
+    def process_request(self, request, client_address):
+        self.connections += 1
+        super().process_request(request, client_address)
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
@@ -37,6 +42,8 @@ def project(project_id, name, status="running", tags=("vm2mqtt",)):
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keeps connections open
+
     def log_message(self, *args):
         pass
 
@@ -139,6 +146,11 @@ class ArcaneTest(unittest.TestCase):
     def test_lists_more_than_one_page(self):
         self.server.projects["0"] = [project(f"p{i}", f"n{i}") for i in range(30)]
         self.assertEqual(30, len(self.listed()))
+
+    def test_polling_reuses_the_connection(self):
+        for _ in range(3):
+            self.listed()
+        self.assertEqual(1, self.server.connections)
 
     def test_environments(self):
         self.server.environments += [{"id": "e2", "name": "NAS", "enabled": True},
